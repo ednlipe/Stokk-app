@@ -489,6 +489,26 @@ main .view#view-manut.active{max-width:1240px;}
 .lt-txt{font-size:13px;} .lt-txt small{display:block;color:var(--text-muted);font-size:12px;} .lt-txt.muted{color:var(--text-muted);}
 .lt-tab{margin-top:10px;font-size:13px;} .lt-tab summary{cursor:pointer;color:var(--text-muted);}
 .lt-tip{position:fixed;z-index:999;display:none;pointer-events:none;background:var(--surface-3);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.25);}
+.lt-filtros{align-items:center;gap:8px;margin-bottom:6px;}
+#view-locais select.lt-ctl,#view-locais input.lt-ctl{width:auto;margin:0;padding:7px 10px;font-size:13px;}
+#view-locais select.lt-ctl{min-width:220px;max-width:100%;}
+.lt-data{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-muted);}
+.lt-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 14px;}
+.lt-resumo div{background:var(--surface-2);border-radius:6px;padding:9px 12px;} .lt-resumo span{display:block;font-size:12px;color:var(--text-muted);} .lt-resumo b{font-family:var(--font-head);font-size:20px;letter-spacing:.5px;}
+.lt-sub{font-size:13px;font-weight:600;margin:14px 0 4px;} .lt-sub small{font-weight:400;color:var(--text-muted);margin-left:6px;}
+.lt-loc{display:flex !important;align-items:center;gap:8px;font-size:14px !important;} .lt-dia{font-size:14px !important;text-transform:capitalize;}
+.lt-tot td{font-weight:700;}
+.lt-tchip{display:inline-block;font-style:normal;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:700;color:#2b2b2b;letter-spacing:.2px;white-space:nowrap;}
+/* cores dos turnos no gráfico: amarelo, rosa e roxo (diferentes das cores dos locais: azul, laranja, verde-água) */
+#view-locais{--lt-t1:#d1b80f;--lt-t2:#c74fb0;--lt-t3:#8a4fd6;}
+.lt-tchip.t1{background:var(--lt-t1);color:#2b2b2b;} .lt-tchip.t2{background:var(--lt-t2);color:#fff;} .lt-tchip.t3{background:var(--lt-t3);color:#fff;}
+.lt-tseg.t1{background:var(--lt-t1);} .lt-tseg.t2{background:var(--lt-t2);} .lt-tseg.t3{background:var(--lt-t3);}
+.lt-tl{position:relative;height:22px;background:var(--surface-2);border-radius:4px;overflow:hidden;}
+.lt-tb{position:absolute;top:0;bottom:0;display:block;opacity:.16;} .lt-tb.t1{background:var(--lt-t1);} .lt-tb.t2{background:var(--lt-t2);} .lt-tb.t3{background:var(--lt-t3);}
+.lt-seg.lt-ts{position:absolute;top:2px;bottom:2px;min-width:4px;border-radius:2px !important;box-shadow:0 0 0 2px var(--surface);}
+.lt-eixo{border-top:0 !important;padding:0 !important;} .lt-eixo-t{position:relative;height:16px;font-size:11px;color:var(--text-muted);}
+.lt-eixo-t span{position:absolute;top:0;transform:translateX(-50%);} .lt-eixo-t span:first-child{transform:none;}
+.lt-trl{display:block;font-size:13px;line-height:1.5;} .lt-trl.muted{color:var(--text-muted);font-size:12px;} .lt-tr td{color:var(--text-muted);} .lt-tr td:first-child{color:var(--text);}
 @media (max-width:760px){ .lt-row{grid-template-columns:1fr;gap:4px;} }
 
 #view-locais .wall-card[data-g-act]{cursor:pointer;} #view-locais .wall-card[data-g-act]:hover{box-shadow:0 0 0 2px var(--accent-dim);}
@@ -2721,47 +2741,153 @@ function dslCartaoParede(x){
 // "Onde cada veículo passou mais tempo" (27/11): horas por local no período, uma barra empilhada por equipamento.
 // Usa os trechos do LOC-CORE (locSegmentos: fim = data_fim, início do próximo ou fim do turno) cortados no período e no agora.
 // Locais da lista (LOC_LOCAIS) têm cor fixa; texto livre antigo vira "Outro local"; "Máquina parada" fica cinza listrado.
-Object.assign(state, { locTempoPer: '7d', locTempoTab: false });
-const LOC_TEMPO_PER = [['hoje','Hoje'],['7d','7 dias'],['30d','30 dias']];
+// Desde 27/11 (1.10.12): período escolhido por datas (De/Até, com atalhos Hoje/7/30 dias) e filtro "Todos os veículos" ou um só
+// (um só = horas por local + uma barra por dia). Tudo é só tela: nada muda no banco nem no LOC-CORE.
+// Turno (27/11): cada trecho é dividido nos cortes 07:10 / 15:10 / 23:10 (locTurnoJanela); filtro "Todos os turnos" ou um só e, com um veículo, a parte "Por turno".
+Object.assign(state, { locTempoDe: locDiaStr(Date.now() - 6*86400000), locTempoAte: locDiaStr(Date.now()), locTempoEq: '', locTempoTurno: '', locTempoTab: false });
+const LOC_TEMPO_PER = [[1,'Hoje'],[7,'7 dias'],[30,'30 dias']];
+function locTempoDiaMs(s){ const [y,m,d] = String(s).split('-').map(Number); return new Date(y, m-1, d).getTime(); }
 function locTempoPeriodo(){
-  const h = new Date(), hoje0 = new Date(h.getFullYear(), h.getMonth(), h.getDate()).getTime();
-  const dias = state.locTempoPer==='hoje' ? 1 : state.locTempoPer==='30d' ? 30 : 7;
-  return { de: hoje0 - (dias-1)*86400000, ate: Math.min(hoje0 + 86400000, Date.now()) };
+  let de = locTempoDiaMs(state.locTempoDe), ate = locTempoDiaMs(state.locTempoAte);
+  if (!(de>0)) de = locTempoDiaMs(locDiaStr(Date.now()));
+  if (!(ate>0)) ate = de;
+  if (de > ate) { const t = de; de = ate; ate = t; }
+  const fimDia = new Date(ate); fimDia.setDate(fimDia.getDate()+1);
+  return { de, ate: Math.min(fimDia.getTime(), Date.now()) };
 }
 function locTempoCat(local){ return locEhParada({ local }) ? 'parada' : (LOC_LOCAIS.includes(local) ? local : 'outro'); }
 function locTempoCats(){ return LOC_LOCAIS.map((n,i)=>({ k:n, nome:n, cls:'lt-c'+(i+1) })).concat([{ k:'outro', nome:'Outro local', cls:'lt-co' }, { k:'parada', nome:'Máquina parada', cls:'lt-cp' }]); }
+// horas por categoria de um equipamento entre de e ate (ms), cortando no agora; também separadas por turno (porTurno).
+// h e total respeitam o filtro de turno (state.locTempoTurno); porTurno traz sempre os três.
+function locTempoResumo(h){
+  const total = Object.values(h).reduce((a,b)=>a+b, 0);
+  const top = Object.keys(h).filter(k=>k!=='parada').sort((a,b)=>h[b]-h[a])[0] || null;
+  return { h, total, top };
+}
+function locTempoHoras(eid, de, ate){
+  const h = {}, t = { 1:{}, 2:{}, 3:{} }, agora = Date.now(), so = Number(state.locTempoTurno) || 0;
+  locSegmentos(state.locais, eid).forEach(s=>{
+    let a = Math.max(s.ini, de); const b = Math.min(s.fim, ate, agora), k = locTempoCat(s.reg.local);
+    while (a < b) {
+      const j = locTurnoJanela(a), f = Math.min(b, j.fim), hrs = (f-a)/3600000;
+      t[j.turno][k] = (t[j.turno][k]||0) + hrs;
+      if (!so || so === j.turno) h[k] = (h[k]||0) + hrs;
+      a = f;
+    }
+  });
+  return Object.assign(locTempoResumo(h), { porTurno: [1,2,3].map(n=>Object.assign({ turno:n }, locTempoResumo(t[n]))) });
+}
+// trechos reais de um equipamento (início/fim), cortados no período e no agora e divididos por turno e por dia (linha do tempo do "Dia a dia")
+function locTempoTrechos(eid, de, ate){
+  const out = [], agora = Date.now(), so = Number(state.locTempoTurno) || 0;
+  locSegmentos(state.locais, eid).forEach(s=>{
+    let a = Math.max(s.ini, de); const b = Math.min(s.fim, ate, agora), k = locTempoCat(s.reg.local);
+    while (a < b) {
+      const j = locTurnoJanela(a), d = new Date(a), meiaNoite = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1).getTime();
+      const f = Math.min(b, j.fim, meiaNoite);
+      if (!so || so === j.turno) out.push({ ini:a, fim:f, k, turno:j.turno, reg:s.reg });
+      a = f;
+    }
+  });
+  return out.sort((x,y)=>x.ini-y.ini);
+}
+function locTempoHm(ms, diaIni){ if (diaIni != null && ms - diaIni >= 86400000) return '24:00'; const d = new Date(ms), p = n=>String(n).padStart(2,'0'); return p(d.getHours())+':'+p(d.getMinutes()); }
+function locTempoChip(n, curto){ return '<i class="lt-tchip t'+n+'">'+(curto ? n+'º' : LOC_TURNOS[n].nome)+'</i>'; }
+// faixas dos turnos no dia (minutos desde 00:00): 3º até 07:10, 1º, 2º, 3º depois de 23:10
+const LOC_TEMPO_FAIXAS = [[3,0,430],[1,430,910],[2,910,1390],[3,1390,1440]];
 function locTempoDados(){
-  const P = locTempoPeriodo(), agora = Date.now();
-  const linhas = state.equipamentos.filter(e=>e.ativo!==false).map(e=>{
-    const h = {};
-    locSegmentos(state.locais, e.id).forEach(s=>{
-      const de = Math.max(s.ini, P.de), ate = Math.min(s.fim, P.ate, agora); if (ate <= de) return;
-      const k = locTempoCat(s.reg.local); h[k] = (h[k]||0) + (ate-de)/3600000;
-    });
-    const total = Object.values(h).reduce((a,b)=>a+b, 0);
-    const top = Object.keys(h).filter(k=>k!=='parada').sort((a,b)=>h[b]-h[a])[0] || null;
-    return { e, h, total, top };
-  }).sort((a,b)=>b.total-a.total || String(a.e.codigo).localeCompare(String(b.e.codigo)));
+  const P = locTempoPeriodo();
+  const linhas = state.equipamentos.filter(e=>e.ativo!==false && (!state.locTempoEq || e.id===state.locTempoEq))
+    .map(e=>Object.assign({ e }, locTempoHoras(e.id, P.de, P.ate)))
+    .sort((a,b)=>b.total-a.total || String(a.e.codigo).localeCompare(String(b.e.codigo)));
   return { P, linhas, max: Math.max(0, ...linhas.map(x=>x.total)) };
+}
+// barra empilhada (pedaços proporcionais às horas; largura total = total/max)
+function locTempoBarra(rotTip, x, max, cats){
+  const pct = v => x.total > 0 ? Math.round(v/x.total*100) : 0;
+  const segs = cats.filter(c=>x.h[c.k]>0).map(c=>'<i class="lt-seg '+c.cls+'" style="flex:'+x.h[c.k].toFixed(4)+' 1 0;" data-tip="'+esc(rotTip+' · '+c.nome+': '+dslFmtHoras(x.h[c.k])+' ('+pct(x.h[c.k])+'%)')+'"></i>').join('');
+  return '<div class="lt-bar"><div class="lt-fill" style="width:'+(max>0?Math.min(100, x.total/max*100):0).toFixed(2)+'%;">'+segs+'</div></div>';
+}
+function locTempoFiltros(){
+  const P = locTempoPeriodo(), hoje = locDiaStr(Date.now());
+  const dias = Math.round((P.ate - P.de)/86400000) || 1, diasSel = Math.round((locTempoDiaMs(state.locTempoAte) - locTempoDiaMs(state.locTempoDe))/86400000) + 1;
+  const eqs = state.equipamentos.filter(e=>e.ativo!==false).slice().sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo)));
+  const ultDia = new Date(P.ate - 1);
+  return '<div class="filter-row wrap lt-filtros">'
+    + '<select class="lt-ctl" id="lt-eq" aria-label="Veículo"><option value="">Todos os veículos</option>'+eqs.map(e=>'<option value="'+esc(e.id)+'" '+(state.locTempoEq===e.id?'selected':'')+'>'+esc(e.codigo+' — '+e.nome)+'</option>').join('')+'</select>'
+    + '<select class="lt-ctl" id="lt-turno" aria-label="Turno"><option value="">Todos os turnos</option>'+[1,2,3].map(n=>'<option value="'+n+'" '+(String(state.locTempoTurno)===String(n)?'selected':'')+'>'+LOC_TURNOS[n].nome+' ('+LOC_TURNOS[n].faixa+')</option>').join('')+'</select>'
+    + '<label class="lt-data">De <input type="date" class="lt-ctl" id="lt-de" max="'+hoje+'" value="'+esc(state.locTempoDe)+'"></label>'
+    + '<label class="lt-data">Até <input type="date" class="lt-ctl" id="lt-ate" max="'+hoje+'" value="'+esc(state.locTempoAte)+'"></label>'
+    + LOC_TEMPO_PER.map(p=>'<button class="filter-chip '+(state.locTempoAte===hoje && diasSel===p[0]?'active':'')+'" data-loc-act="tempo-per" data-v="'+p[0]+'">'+p[1]+'</button>').join('')
+    + '</div><div class="loc-dia-tit">'+esc(locDiaCurto(P.de))+(locDiaStr(P.de)!==locDiaStr(ultDia.getTime())?' até '+esc(locDiaCurto(ultDia.getTime())):'')+' · '+dias+(dias===1?' dia':' dias')+(state.locTempoTurno?' · só o '+LOC_TURNOS[state.locTempoTurno].nome:'')+'</div>';
 }
 function locBlocoTempo(){
   const D = locTempoDados(), cats = locTempoCats(), nomeCat = k => (cats.find(c=>c.k===k)||{}).nome || k;
   const pct = (v, t) => t > 0 ? Math.round(v/t*100) : 0;
   const leg = cats.map(c=>'<span class="lt-leg"><i class="lt-sw '+c.cls+'"></i>'+esc(c.nome)+'</span>').join('');
-  const barras = D.linhas.map(x=>{
-    const cab = '<div class="lt-eq"><b>'+esc(x.e.codigo)+'</b><span>'+esc(x.e.nome)+'</span></div>';
-    if (!x.total) return '<div class="lt-row">'+cab+'<div class="lt-bar vazio"></div><div class="lt-txt muted">sem registro no período</div></div>';
-    const segs = cats.filter(c=>x.h[c.k]>0).map(c=>'<i class="lt-seg '+c.cls+'" style="flex:'+x.h[c.k].toFixed(4)+' 1 0;" data-tip="'+esc(x.e.codigo+' · '+c.nome+': '+dslFmtHoras(x.h[c.k])+' ('+pct(x.h[c.k], x.total)+'%)')+'"></i>').join('');
-    const txt = x.top ? 'Mais tempo: <b>'+esc(nomeCat(x.top))+'</b> · '+dslFmtHoras(x.h[x.top])+' ('+pct(x.h[x.top], x.total)+'%)' : 'Só máquina parada';
-    return '<div class="lt-row">'+cab+'<div class="lt-bar"><div class="lt-fill" style="width:'+(x.total/D.max*100).toFixed(2)+'%;">'+segs+'</div></div><div class="lt-txt">'+txt+'<small>total '+dslFmtHoras(x.total)+'</small></div></div>';
-  }).join('') || '<div class="rend-vazio">Nenhum equipamento cadastrado.</div>';
-  const usadas = cats.filter(c=>D.linhas.some(x=>x.h[c.k]>0));
-  const tab = '<details class="lt-tab"'+(state.locTempoTab?' open':'')+'><summary>Ver em tabela</summary><div class="rend-scroll"><table class="rend-tab dsl-tab"><thead><tr><th>Equipamento</th>'+usadas.map(c=>'<th>'+esc(c.nome)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>'
-    + D.linhas.map(x=>'<tr><td>'+esc(x.e.codigo)+' <span>'+esc(x.e.nome)+'</span></td>'+usadas.map(c=>'<td>'+(x.h[c.k]?dslFmtHoras(x.h[c.k]):'—')+'</td>').join('')+'<td>'+(x.total?dslFmtHoras(x.total):'—')+'</td></tr>').join('')
-    + '</tbody></table></div></details>';
-  return '<div class="card" style="margin-top:16px;"><div class="rend-card-t">Onde cada veículo passou mais tempo <small>horas com local informado; a barra maior é quem mais trabalhou no período</small></div>'
-    + '<div class="filter-row wrap" style="margin-bottom:10px;align-items:center;">'+LOC_TEMPO_PER.map(p=>'<button class="filter-chip '+(state.locTempoPer===p[0]?'active':'')+'" data-loc-act="tempo-per" data-v="'+p[0]+'">'+p[1]+'</button>').join('')+'</div>'
-    + '<div class="lt-legs">'+leg+'</div><div class="lt-lista">'+barras+'</div>'+tab+'</div>';
+  const um = state.locTempoEq ? D.linhas[0] : null;
+  let corpo, tab;
+  if (state.locTempoEq && !um) {
+    corpo = '<div class="rend-vazio">Esse veículo não está mais ativo.</div>'; tab = '';
+  } else if (um) {
+    // um veículo: horas por local (uma barra por local) + uma barra empilhada por dia
+    const usadas = cats.filter(c=>um.h[c.k]>0).sort((a,b)=>um.h[b.k]-um.h[a.k]);
+    const maxL = Math.max(0, ...usadas.map(c=>um.h[c.k]));
+    const resumo = '<div class="lt-resumo"><div><span>Mais tempo em</span><b>'+(um.top?esc(nomeCat(um.top)):'—')+'</b></div><div><span>Horas lá</span><b>'+(um.top?dslFmtHoras(um.h[um.top]):'—')+'</b></div><div><span>Com local informado</span><b>'+dslFmtHoras(um.total)+'</b></div><div><span>Máquina parada</span><b>'+(um.h.parada?dslFmtHoras(um.h.parada):'—')+'</b></div></div>';
+    const porLocal = usadas.map(c=>'<div class="lt-row"><div class="lt-eq"><b class="lt-loc"><i class="lt-sw '+c.cls+'"></i>'+esc(c.nome)+'</b></div>'
+      + '<div class="lt-bar"><div class="lt-fill" style="width:'+(um.h[c.k]/maxL*100).toFixed(2)+'%;"><i class="lt-seg '+c.cls+'" style="flex:1 1 0;" data-tip="'+esc(um.e.codigo+' · '+c.nome+': '+dslFmtHoras(um.h[c.k])+' ('+pct(um.h[c.k], um.total)+'%)')+'"></i></div></div>'
+      + '<div class="lt-txt"><b>'+dslFmtHoras(um.h[c.k])+'</b> · '+pct(um.h[c.k], um.total)+'%</div></div>').join('');
+    const turnos = um.porTurno.filter(x=>!state.locTempoTurno || String(x.turno)===String(state.locTempoTurno));
+    const maxT = Math.max(0, ...turnos.map(x=>x.total));
+    const porTurno = '<div class="lt-sub">Por turno <small>quanto tempo com local em cada turno, somando os dias do período; a barra tem a cor do turno e o texto diz onde ficou mais tempo</small></div><div class="lt-lista">'
+      + turnos.map(x=>{ const T = LOC_TURNOS[x.turno];
+        return '<div class="lt-row"><div class="lt-eq"><b class="lt-dia">'+locTempoChip(x.turno)+'</b><span>'+T.faixa+'</span></div>'
+          // barra na cor do turno (não dos locais); a dica mostra os locais daquele turno
+          + (x.total ? '<div class="lt-bar"><div class="lt-fill" style="width:'+(x.total/maxT*100).toFixed(2)+'%;"><i class="lt-seg lt-tseg t'+x.turno+'" style="flex:1 1 0;" data-tip="'+esc(T.nome+' · '+cats.filter(c=>x.h[c.k]>0).map(c=>c.nome+' '+dslFmtHoras(x.h[c.k])).join(' · '))+'"></i></div></div>' : '<div class="lt-bar vazio"></div>')
+          + '<div class="lt-txt'+(x.total?'':' muted')+'">'+(x.total ? (x.top?'Mais tempo: <b>'+esc(nomeCat(x.top))+'</b> · '+dslFmtHoras(x.h[x.top])+' ('+pct(x.h[x.top], x.total)+'%)':'Só máquina parada')+'<small>total '+dslFmtHoras(x.total)+'</small>' : 'sem registro')+'</div></div>'; }).join('')+'</div>';
+    const dias = [];
+    for (let d = new Date(D.P.de); d.getTime() < D.P.ate; d.setDate(d.getDate()+1)) {
+      const ini = d.getTime(), fim = Math.min(new Date(d.getFullYear(), d.getMonth(), d.getDate()+1).getTime(), D.P.ate);
+      const tr = locTempoTrechos(um.e.id, ini, fim);
+      dias.push({ ini, tr, total: tr.reduce((t,x)=>t+(x.fim-x.ini)/3600000, 0) });
+    }
+    const catDe = k => cats.find(c=>c.k===k) || cats[cats.length-2];
+    const faixas = LOC_TEMPO_FAIXAS.map(f=>'<i class="lt-tb t'+f[0]+'" style="left:'+(f[1]/14.4).toFixed(3)+'%;width:'+((f[2]-f[1])/14.4).toFixed(3)+'%;"></i>').join('');
+    const eixo = '<div class="lt-row lt-eixo"><div></div><div class="lt-eixo-t">'+[['00:00',0],['07:10',430],['15:10',910],['23:10',1390]].map(m=>'<span style="left:'+(m[1]/14.4).toFixed(3)+'%;">'+m[0]+'</span>').join('')+'</div><div></div></div>';
+    const linhaDia = x=>{
+      const segs = x.tr.map(t=>{ const c = catDe(t.k), rot = locDiaCurto(x.ini)+' · '+LOC_TURNOS[t.turno].nome+' · '+c.nome+(t.reg.atividade?' ('+t.reg.atividade+')':'')+' · '+locTempoHm(t.ini, x.ini)+'–'+locTempoHm(t.fim, x.ini)+' ('+dslFmtHoras((t.fim-t.ini)/3600000)+')';
+        return '<i class="lt-seg lt-ts '+c.cls+'" style="left:'+((t.ini-x.ini)/864000).toFixed(3)+'%;width:'+((t.fim-t.ini)/864000).toFixed(3)+'%;" data-tip="'+esc(rot)+'"></i>'; }).join('');
+      const lista = x.tr.slice(0,3).map(t=>'<span class="lt-trl">'+locTempoChip(t.turno, true)+' '+locTempoHm(t.ini, x.ini)+'–'+locTempoHm(t.fim, x.ini)+' · '+esc(catDe(t.k).nome)+'</span>').join('')
+        + (x.tr.length>3 ? '<span class="lt-trl muted">+ '+(x.tr.length-3)+' trecho'+(x.tr.length-3>1?'s':'')+' (passe o mouse ou veja a tabela)</span>' : '');
+      return '<div class="lt-row"><div class="lt-eq"><b class="lt-dia">'+esc(locDiaCurto(x.ini))+'</b></div><div class="lt-tl">'+faixas+segs+'</div>'
+        + '<div class="lt-txt'+(x.total?'':' muted')+'">'+(x.total ? lista+'<small>total '+dslFmtHoras(x.total)+'</small>' : 'sem registro')+'</div></div>';
+    };
+    // sem legenda dos turnos aqui (o dono achou poluído): o eixo 07:10/15:10/23:10 e os selos de cada trecho já dizem o turno
+    const porDia = '<div class="lt-sub">Dia a dia <small>linha do tempo de 00:00 a 24:00; cada pedaço está na hora em que o veículo esteve no local</small></div><div class="lt-lista">'
+      + eixo + dias.slice().reverse().map(linhaDia).join('')+'</div>';
+    corpo = um.total ? resumo+'<div class="lt-sub">Por local</div><div class="lt-lista">'+porLocal+'</div>'+porTurno+porDia
+      : '<div class="rend-vazio">'+esc(um.e.codigo)+' não tem local registrado nesse período.</div>';
+    const trechos = dias.flatMap(x=>x.tr.map(t=>Object.assign({ dia:x.ini }, t)));
+    tab = um.total ? '<details class="lt-tab"'+(state.locTempoTab?' open':'')+'><summary>Ver em tabela</summary><div class="rend-scroll"><table class="rend-tab dsl-tab"><thead><tr><th>Dia</th><th>Turno</th><th>De</th><th>Até</th><th>Local</th><th>Atividade</th><th>Horas</th></tr></thead><tbody>'
+      + trechos.map(t=>'<tr><td>'+esc(locDiaCurto(t.dia))+'</td><td>'+locTempoChip(t.turno)+'</td><td>'+locTempoHm(t.ini, t.dia)+'</td><td>'+locTempoHm(t.fim, t.dia)+'</td><td>'+esc(t.k==='outro'?(t.reg.local||'Outro local'):catDe(t.k).nome)+'</td><td>'+esc(t.reg.atividade||'—')+'</td><td>'+dslFmtHoras((t.fim-t.ini)/3600000)+'</td></tr>').join('')
+      + turnos.map(x=>'<tr class="lt-tr"><td colspan="6">'+LOC_TURNOS[x.turno].nome+' (período)</td><td>'+(x.total?dslFmtHoras(x.total):'—')+'</td></tr>').join('')
+      + '<tr class="lt-tot"><td colspan="6">Período</td><td>'+dslFmtHoras(um.total)+'</td></tr>'
+      + '</tbody></table></div></details>' : '';
+  } else {
+    corpo = '<div class="lt-lista">'+(D.linhas.map(x=>{
+      const cab = '<div class="lt-eq"><b>'+esc(x.e.codigo)+'</b><span>'+esc(x.e.nome)+'</span></div>';
+      if (!x.total) return '<div class="lt-row">'+cab+'<div class="lt-bar vazio"></div><div class="lt-txt muted">sem registro no período</div></div>';
+      const txt = x.top ? 'Mais tempo: <b>'+esc(nomeCat(x.top))+'</b> · '+dslFmtHoras(x.h[x.top])+' ('+pct(x.h[x.top], x.total)+'%)' : 'Só máquina parada';
+      return '<div class="lt-row">'+cab+locTempoBarra(x.e.codigo, x, D.max, cats)+'<div class="lt-txt">'+txt+'<small>total '+dslFmtHoras(x.total)+'</small></div></div>';
+    }).join('') || '<div class="rend-vazio">Nenhum equipamento cadastrado.</div>')+'</div>';
+    const usadas = cats.filter(c=>D.linhas.some(x=>x.h[c.k]>0));
+    tab = '<details class="lt-tab"'+(state.locTempoTab?' open':'')+'><summary>Ver em tabela</summary><div class="rend-scroll"><table class="rend-tab dsl-tab"><thead><tr><th>Equipamento</th>'+usadas.map(c=>'<th>'+esc(c.nome)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>'
+      + D.linhas.map(x=>'<tr><td>'+esc(x.e.codigo)+' <span>'+esc(x.e.nome)+'</span></td>'+usadas.map(c=>'<td>'+(x.h[c.k]?dslFmtHoras(x.h[c.k]):'—')+'</td>').join('')+'<td>'+(x.total?dslFmtHoras(x.total):'—')+'</td></tr>').join('')
+      + '</tbody></table></div></details>';
+  }
+  const sub = um ? 'horas de '+esc(um.e.codigo)+' ('+esc(um.e.nome)+') em cada local no período' : 'horas com local informado; a barra maior é quem mais trabalhou no período';
+  return '<div class="card" style="margin-top:16px;"><div class="rend-card-t">Onde '+(um?'o veículo':'cada veículo')+' passou mais tempo <small>'+sub+'</small></div>'
+    + locTempoFiltros() + '<div class="lt-legs">'+leg+'</div>'+corpo+tab+'</div>';
 }
 // dica ao passar o mouse num pedaço da barra
 (function(){
@@ -2923,7 +3049,7 @@ function manutExportar(){
     const b = e.target.closest('[data-loc-act]'); if (!b) return;
     const a = b.dataset.locAct;
     if (a==='export-uso') locUsoSheet();
-    else if (a==='tempo-per'){ state.locTempoPer = b.dataset.v; renderLocais(); }
+    else if (a==='tempo-per'){ const n = Number(b.dataset.v)||7; state.locTempoAte = locDiaStr(Date.now()); state.locTempoDe = locDiaStr(Date.now() - (n-1)*86400000); renderLocais(); }
     else if (a==='refresh'){ b.disabled = true; try{ if (db && db.refetchAll) await db.refetchAll(); toast('Atualizado.'); } finally{ b.disabled = false; } }
     else if (a==='parede'){
       try{ await view.requestFullscreen(); }catch(err){ toast('Este navegador não abriu a tela cheia. Tente F11.', 3500); }
@@ -2931,6 +3057,15 @@ function manutExportar(){
   });
   // a tabela do gráfico continua aberta quando a tela se redesenha (30 s)
   view.addEventListener('toggle', e=>{ if (e.target.classList && e.target.classList.contains('lt-tab')) state.locTempoTab = e.target.open; }, true);
+  // gráfico de tempo: veículo e datas (data inválida ou futura é ignorada; De depois de Até é trocado na conta)
+  view.addEventListener('change', e=>{ const i = e.target; if (!i) return; const hoje = locDiaStr(Date.now());
+    if (i.id==='lt-eq'){ state.locTempoEq = i.value; renderLocais(); }
+    else if (i.id==='lt-turno'){ state.locTempoTurno = i.value; renderLocais(); }
+    else if ((i.id==='lt-de' || i.id==='lt-ate') && /^\d{4}-\d{2}-\d{2}$/.test(i.value) && i.value <= hoje){ state[i.id==='lt-de'?'locTempoDe':'locTempoAte'] = i.value;
+      if (state.locTempoDe > state.locTempoAte){ const t = state.locTempoDe; state.locTempoDe = state.locTempoAte; state.locTempoAte = t; }
+      state.locHtml = ''; renderLocais(); }
+    else if (i.id==='lt-de' || i.id==='lt-ate'){ state.locHtml = ''; renderLocais(); }
+  });
   view.addEventListener('change', e=>{ const i = e.target; if (i && i.id==='gl-dia' && i.value && i.value <= locDiaStr(Date.now())){ state.glDia = i.value; state.locHtml = ''; renderLocais(); } });
   document.addEventListener('fullscreenchange', ()=>{ state.locHtml = ''; renderLocais(); });
   const man = document.getElementById('view-manut');
@@ -2950,7 +3085,8 @@ function manutExportar(){
   });
   // relógio e "há quanto tempo" andam sozinhos; com a Localização ou a Manutenção aberta, relê a cada minuto só o que elas mostram
   // (ocorrências e locais), em vez do banco todo (abastecimentos etc.), para não pesar no Supabase numa TV ligada o dia todo
-  setInterval(()=>{ if (state.view==='locais') renderLocais(); else if (state.view==='manut') renderManut(); }, 30000);
+  // não redesenha enquanto alguém mexe no veículo/datas do gráfico (fecharia a lista ou o calendário)
+  setInterval(()=>{ const f = document.activeElement; if (state.view==='locais' && f && f.classList && f.classList.contains('lt-ctl')) return; if (state.view==='locais') renderLocais(); else if (state.view==='manut') renderManut(); }, 30000);
   setInterval(async ()=>{ if ((state.view==='locais' || state.view==='manut') && db && db.refetchTabelas) { try{ await db.refetchTabelas(['ocorrencias','equipamento_locais']); }catch(e){} } }, 60000);
 })();
 function renderDiesel(){

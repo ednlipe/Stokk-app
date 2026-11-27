@@ -62,6 +62,7 @@
 ## 13.2 Pendências de Localização e lançamentos no desktop (v1.5.2)
 
 - `update_017_localizacao.sql`, `022`, `023` e `024` **aplicados em produção** (foto de 23/11). Não há registro de teste no uso real: o operador informa o local no celular, o supervisor vê no desktop e no app; correção de ocorrência em aberto; lançar abastecimento e cadastrar pelo desktop.
+- **Filtros do gráfico de tempo (27/11, desktop, não publicado):** veículo, turno e datas De/Até no gráfico "Onde cada veículo passou mais tempo". Falta publicar (aumentar a versão) e conferir com dados reais de um mês.
 - **1.10.10 (26/11):** aba **Manutenção** separada da Localização no desktop (`docs/desktop.md`). Falta: conferir na TV que o modo parede continua igual. O app do celular não mudou.
 - **v1.5.3 (desktop):** testar o "Modo parede" em tela cheia na TV/monitor real (tamanho das letras, quantidade de cartões que cabem sem rolar). Se houver muitos equipamentos, avaliar rolagem automática.
 - **Painel de parede (revisão do 1.5.3, ainda abertos):** não mostra quando foi a última leitura com sucesso (sem internet, a tela parece atualizada com dados velhos); sem Wake Lock (a TV pode dormir); a tela cheia se perde ao recarregar a página (falta `?parede=1`/modo quiosque); relógio e período usam o fuso do aparelho, não Brasília; o redesenho a cada 30 s reinicia a rolagem das tabelas fora do modo parede; parados ordenados por código, não por tempo parado.
