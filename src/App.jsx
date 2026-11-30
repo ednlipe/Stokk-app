@@ -5456,7 +5456,7 @@ function gLocalLista(){
   const faixa = '<div class="loc-faixa t'+j.turno+'"><b>'+T.nome+'</b><span>'+T.faixa+' · termina em '+dslFmtHoras((j.fim-agora)/3600000)+'</span></div>';
   const eqs = state.equipamentos.filter(e=>e.ativo!==false)
     .filter(e=>{ if (!q) return true; const l = dslLocalAtual(e.id, state.locais); return (e.codigo+' '+e.nome+' '+(e.setor||'')+' '+(l?locTexto(l)+' '+(l.solicitante||''):'')).toLowerCase().includes(q); });
-  // desde 27/11 todos num grupo só ("Veículos"), sem separar por setor; o relatório de turno continua por setor
+  // desde 27/11 todos num grupo só ("Veículos"), sem separar por setor (o relatório de turno também, desde 30/11)
   const lista = eqs.slice().sort((x,y)=>String(x.codigo).localeCompare(String(y.codigo)));
   box.innerHTML = faixa + (lista.length ? '<h2 class="section-title">Veículos</h2><div class="card" style="padding:0 14px;">'+lista.map(e=>gLocalLinha(e, agora)).join('')+'</div>'
     : '<p class="hint">'+(q?'Nada encontrado.':'Nenhum equipamento cadastrado.')+'</p>');
@@ -5504,11 +5504,12 @@ function renderGLocal(){
   }
   gLocalLista();
 }
-// relatório de um turno: por setor, cada equipamento com a linha do tempo de onde esteve
+// relatório de um turno: todos os veículos juntos, cada equipamento com a linha do tempo de onde esteve
 function gTurnoDados(iniMs){
   const j = locTurnoJanela(Number(iniMs)+1), agora = Date.now();
   const eqs = state.equipamentos.map(e=>({ e, linha:locLinhaTurno(state.locais, e.id, j.ini, j.fim, agora) })).filter(x=>x.e.ativo!==false || locTemRegistro(x.linha));
-  const grupos = locPorSetor(eqs.map(x=>Object.assign({}, x.e, { ativo:true })));
+  // desde 30/11 num grupo só ("Veículos"), em ordem de código; o setor de cada equipamento continua no Excel
+  const grupos = [{ setor:'Veículos', equips:eqs.map(x=>x.e).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo))) }].filter(g=>g.equips.length);
   const linhaDe = {}; eqs.forEach(x=>{ linhaDe[x.e.id] = x.linha; });
   return { j, agora, grupos, linhaDe, atual: agora >= j.ini && agora < j.fim };
 }
@@ -5535,8 +5536,8 @@ function gTurnoExportar(iniMs){
   const rows = [];
   D.grupos.forEach(g=>g.equips.forEach(e=>{
     const linha = D.linhaDe[e.id] || [];
-    if (!locTemRegistro(linha)){ rows.push({ turno:T.nome, setor:g.setor, equipamento:e.codigo, nome:e.nome, local:'', atividade:'', solicitante:'', de:'', ate:'', minutos:'', usuario:'', obs:'', situacao:'sem registro no turno' }); return; }
-    linha.forEach(x=>rows.push({ turno:T.nome, setor:g.setor, equipamento:e.codigo, nome:e.nome, local:x.vazio?'(sem registro)':x.reg.local, atividade:x.vazio?'':(x.reg.atividade||''), solicitante:x.vazio?'':(x.reg.solicitante||''), de:fmt(x.de), ate:x.emAndamento?'em andamento':fmt(x.ate),
+    if (!locTemRegistro(linha)){ rows.push({ turno:T.nome, setor:String(e.setor||'').trim(), equipamento:e.codigo, nome:e.nome, local:'', atividade:'', solicitante:'', de:'', ate:'', minutos:'', usuario:'', obs:'', situacao:'sem registro no turno' }); return; }
+    linha.forEach(x=>rows.push({ turno:T.nome, setor:String(e.setor||'').trim(), equipamento:e.codigo, nome:e.nome, local:x.vazio?'(sem registro)':x.reg.local, atividade:x.vazio?'':(x.reg.atividade||''), solicitante:x.vazio?'':(x.reg.solicitante||''), de:fmt(x.de), ate:x.emAndamento?'em andamento':fmt(x.ate),
       minutos:Math.round((x.ate-x.de)/60000), usuario:x.vazio?'':(x.reg.usuarioNome||''), obs:x.vazio?'':(x.reg.obs||''), situacao:x.vazio?'sem registro':(x.antes?'já estava aqui ao começar':(x.depois?'continuou depois do turno':'')) }));
   }));
   const p = n=>String(n).padStart(2,'0');

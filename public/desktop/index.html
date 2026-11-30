@@ -1279,7 +1279,7 @@ async function onAuthed(user){
   subscribeData();
   setView(ABA_INICIAL[state.area] || 'dashboard');
 }
-const APP_VERSAO = '1.10.11 · 27/11';
+const APP_VERSAO = '1.10.12 · 30/11';
 async function boot(){
   const lv = document.getElementById('login-versao'); if (lv) lv.textContent = 'versão ' + APP_VERSAO;
   const {data:{session}} = await sb.auth.getSession();
@@ -2657,7 +2657,8 @@ function locDiaStr(ms){ const d = new Date(ms), p = n=>String(n).padStart(2,'0')
 function gTurnoDados(iniMs){
   const j = locTurnoJanela(Number(iniMs)+1), agora = Date.now();
   const eqs = state.equipamentos.map(e=>({ e, linha:locLinhaTurno(state.locais, e.id, j.ini, j.fim, agora) })).filter(x=>x.e.ativo!==false || locTemRegistro(x.linha));
-  const grupos = locPorSetor(eqs.map(x=>Object.assign({}, x.e, { ativo:true })));
+  // desde 30/11 num grupo só ("Veículos"), em ordem de código; o setor de cada equipamento continua no Excel
+  const grupos = [{ setor:'Veículos', equips:eqs.map(x=>x.e).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo))) }].filter(g=>g.equips.length);
   const linhaDe = {}; eqs.forEach(x=>{ linhaDe[x.e.id] = x.linha; });
   return { j, agora, grupos, linhaDe, atual: agora >= j.ini && agora < j.fim };
 }
@@ -2684,8 +2685,8 @@ function gTurnoExportar(iniMs){
   const rows = [];
   D.grupos.forEach(g=>g.equips.forEach(e=>{
     const linha = D.linhaDe[e.id] || [];
-    if (!locTemRegistro(linha)){ rows.push({ turno:T.nome, setor:g.setor, equipamento:e.codigo, nome:e.nome, local:'', atividade:'', solicitante:'', de:'', ate:'', minutos:'', usuario:'', obs:'', situacao:'sem registro no turno' }); return; }
-    linha.forEach(x=>rows.push({ turno:T.nome, setor:g.setor, equipamento:e.codigo, nome:e.nome, local:x.vazio?'(sem registro)':x.reg.local, atividade:x.vazio?'':(x.reg.atividade||''), solicitante:x.vazio?'':(x.reg.solicitante||''), de:fmt(x.de), ate:x.emAndamento?'em andamento':fmt(x.ate),
+    if (!locTemRegistro(linha)){ rows.push({ turno:T.nome, setor:String(e.setor||'').trim(), equipamento:e.codigo, nome:e.nome, local:'', atividade:'', solicitante:'', de:'', ate:'', minutos:'', usuario:'', obs:'', situacao:'sem registro no turno' }); return; }
+    linha.forEach(x=>rows.push({ turno:T.nome, setor:String(e.setor||'').trim(), equipamento:e.codigo, nome:e.nome, local:x.vazio?'(sem registro)':x.reg.local, atividade:x.vazio?'':(x.reg.atividade||''), solicitante:x.vazio?'':(x.reg.solicitante||''), de:fmt(x.de), ate:x.emAndamento?'em andamento':fmt(x.ate),
       minutos:Math.round((x.ate-x.de)/60000), usuario:x.vazio?'':(x.reg.usuarioNome||''), obs:x.vazio?'':(x.reg.obs||''), situacao:x.vazio?'sem registro':(x.antes?'já estava aqui ao começar':(x.depois?'continuou depois do turno':'')) }));
   }));
   const p = n=>String(n).padStart(2,'0');
